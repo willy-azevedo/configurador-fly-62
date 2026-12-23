@@ -1,9 +1,10 @@
 // Materiais do barco: mesmos valores do Blender, com desenho procedural de teca, madeira, tecido, faixa do casco e para-brisa.
 import * as THREE from 'three'
 import {RUIDO} from './ceu.js'
-export const uLuz={value:null},uCab={value:new THREE.Color()},uDeque={value:new THREE.Color()},uClip={value:-9} // luz da cabine e dos conveses
+export const uLuz={value:null},uCab={value:new THREE.Color()},uDeque={value:new THREE.Color()},uClip={value:-9},uTom={value:0} // uTom: exposição do ajuste de brilho feito na própria peça (0 = desligado) // luz da cabine e dos conveses
 const DENTRO=new Set(['Carvalho','Tecido claro','Couro claro','Almofada verde','Gelcoat fosco','Tampo','Preto brilho','Preto'])
-const COMUM=/*glsl*/`varying vec3 vB;varying vec3 vBn;varying vec4 vLz;varying vec2 vPb;uniform sampler2D uLuz;uniform vec3 uCab,uDeque;uniform float uClip,uModo,uDen;
+const COMUM=/*glsl*/`varying vec3 vB;varying vec3 vBn;varying vec4 vLz;varying vec2 vPb;uniform sampler2D uLuz;uniform vec3 uCab,uDeque;uniform float uClip,uModo,uDen,uTom;
+vec3 tomNeutro(vec3 c){c*=uTom;float x=min(c.r,min(c.g,c.b));c-=x<.08?x-6.25*x*x:.04;float p=max(c.r,max(c.g,c.b));if(p<.76)return c;float n=1.-.0576/(p-.52);c*=n/p;return mix(c,vec3(n),1.-1./(.15*(p-n)+1.));}
 float caixa(vec3 p,vec3 a,vec3 b){vec3 q=smoothstep(a-.12,a+.12,p)*smoothstep(b+.12,b-.12,p);return q.x*q.y*q.z;}
 ${RUIDO}
 float oclus;float lerLuz(){
@@ -14,7 +15,7 @@ function injetar(m,{modo='g',cor='',normal='',fim='',uniforms={},chave}){
   if(!cor){cor='diffuseColor.rgb=uCor;';uniforms={...uniforms,uCor:{value:m.color.clone()}}}
   const uModo={value:modo==='a'?0:modo==='v'?1:2},uDen={value:DENTRO.has(chave)?chave==='Gelcoat fosco'?2:1:0}
   m.onBeforeCompile=s=>{
-    Object.assign(s.uniforms,{uLuz,uCab,uDeque,uClip,uModo,uDen},uniforms)
+    Object.assign(s.uniforms,{uLuz,uCab,uDeque,uClip,uModo,uDen,uTom},uniforms)
     s.vertexShader=s.vertexShader.replace('#include <common>',`#include <common>
       invariant gl_Position;attribute vec4 aLuz;attribute vec2 aPb;varying vec3 vB;varying vec3 vBn;varying vec4 vLz;varying vec2 vPb;`)
       .replace('#include <project_vertex>',`#include <project_vertex>
@@ -36,6 +37,7 @@ function injetar(m,{modo='g',cor='',normal='',fim='',uniforms={},chave}){
 if(uDen>.5)outgoingLight+=diffuseColor.rgb*uCab*caixa(vB,vec3(5.75,-1.86,1.),vec3(13.,1.86,3.2))*(uDen>1.5?1.1:ci)*sqrt(oclus+.05);
 float pe=caixa(vB,vec3(2.9,-1.95,1.),vec3(5.5,1.95,3.12))+caixa(vB,vec3(5.4,-1.75,3.25),vec3(10.7,1.75,5.55));outgoingLight+=diffuseColor.rgb*uDeque*pe*max(ci-.1,.0)*sqrt(oclus+.02);}
 ${fim}\noutgoingLight=mix(vec3(0.),min(outgoingLight,vec3(6.)),vec3(greaterThanEqual(outgoingLight,vec3(0.))));if(any(isnan(outgoingLight)))outgoingLight=diffuseColor.rgb*.5;\n#include <opaque_fragment>`)
+      .replace('#include <tonemapping_fragment>','if(uTom>0.)gl_FragColor.rgb=tomNeutro(gl_FragColor.rgb);')
   }
   const k=[cor,normal,fim,Object.keys(uniforms)].join('~');m.customProgramCacheKey=()=>k+(m.userData.metal||'');return m}
 const P=o=>new THREE.MeshPhysicalMaterial(o)

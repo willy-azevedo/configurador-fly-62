@@ -4,7 +4,7 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
 import {clima,domo,domoLeve,uCeu} from './ceu.js'
 import {criarAgua} from './agua.js'
-import {material,comMetal,uLuz,uCab,uDeque,uClip,U} from './materiais.js'
+import {material,comMetal,uLuz,uCab,uDeque,uClip,uTom,U} from './materiais.js'
 const B=([x,y,z])=>new THREE.Vector3(x,z,-y)
 // câmera e alvo em coordenadas do barco (x proa, y bombordo, z cima); lente em mm sobre 36 mm de largura
 export const VISTAS=[
@@ -26,7 +26,7 @@ const ease=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2
 export async function criarCena(canvas,progresso){
   const movel=matchMedia('(max-width:760px)').matches,calmo=matchMedia('(prefers-reduced-motion:reduce)')
   const r=new THREE.WebGLRenderer({canvas,antialias:false,alpha:false,powerPreference:'high-performance',preserveDrawingBuffer:false})
-  r.toneMapping=THREE.NeutralToneMapping;r.shadowMap.enabled=true;r.shadowMap.type=THREE.PCFShadowMap;r.shadowMap.autoUpdate=false;const ORC=movel?.9e6:2.3e6;let DPR=1;const calcDpr=(w,h)=>DPR=Math.max(.75,Math.min(devicePixelRatio,2,Math.sqrt(ORC/(w*h))))
+  r.toneMapping=THREE.NeutralToneMapping;r.shadowMap.enabled=true;r.shadowMap.type=THREE.PCFShadowMap;r.shadowMap.autoUpdate=false;const ORC=movel?.9e6:2.3e6,ORCT=movel?2e6:6e6,ORCM=ORC*.58;let DPR=1;const calcDpr=(w,h)=>DPR=Math.max(.75,Math.min(2,Math.sqrt(ORCT/(w*h))))
   const s=new THREE.Scene(),cam=new THREE.PerspectiveCamera(30,16/9,.3,6000),tc=new THREE.WebGLCubeRenderTarget(movel?1024:2048,{type:THREE.HalfFloatType,generateMipmaps:true,minFilter:THREE.LinearMipmapLinearFilter,depthBuffer:false}),uCubo={value:tc.texture},fundo=domoLeve(uCubo);fundo.scale.setScalar(4500);fundo.renderOrder=3;fundo.frustumCulled=false;s.add(fundo)
   const amb=new THREE.Scene(),dAmb=domo(true);dAmb.scale.setScalar(50);amb.add(dAmb);const cenaCeu=new THREE.Scene(),dCeu=domo(false),camCubo=new THREE.CubeCamera(.1,100,tc);dCeu.scale.setScalar(50);cenaCeu.add(dCeu);const pm=new THREE.PMREMGenerator(r),cache={}
   const sol=new THREE.DirectionalLight(0xffffff,3);sol.castShadow=true;sol.shadow.mapSize.set(movel?2048:4096,movel?2048:4096);Object.assign(sol.shadow.camera,{left:-12.5,right:12.5,top:8,bottom:-8,near:1,far:80});sol.shadow.bias=-.0004;sol.shadow.normalBias=.018;sol.shadow.radius=3;sol.layers.enableAll();s.add(sol,sol.target)
@@ -83,45 +83,57 @@ export async function criarCena(canvas,progresso){
   const sph=new THREE.Spherical()
   // Três camadas: fundo (céu, mar ou piso, em definição menor), barco (só refeito quando algo muda) e a soma das duas.
   const alvoB=()=>new THREE.WebGLRenderTarget(4,4,{type:THREE.HalfFloatType,samples:4}),alvoF=()=>new THREE.WebGLRenderTarget(4,4,{type:THREE.HalfFloatType})
-  const jogo=()=>({b:alvoB(),b2:null,f:alvoF()}),palco=jogo(),pequeno=jogo()
-  const tq=new THREE.Scene(),cq=new THREE.OrthographicCamera(-1,1,1,-1,0,1),mq=new THREE.ShaderMaterial({depthTest:false,depthWrite:false,uniforms:{b:{value:null},b2:{value:null},f:{value:null},eB:{value:1},corte:{value:-1}},vertexShader:'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}',
-    fragmentShader:`uniform sampler2D b,b2,f;uniform float eB,corte;varying vec2 u;void main(){vec4 c=u.x<corte?texture2D(b2,u*eB):texture2D(b,u*eB);vec4 t=c;c.rgb=c.a>.001?c.rgb/c.a:vec3(0.);
+  const jogo=()=>({b:alvoB(),b2:null,f:alvoF(),a:null,a2:null,n:0}),palco=jogo(),pequeno=jogo()
+  const tq=new THREE.Scene(),cq=new THREE.OrthographicCamera(-1,1,1,-1,0,1),mq=new THREE.ShaderMaterial({depthTest:false,depthWrite:false,uniforms:{b:{value:null},b2:{value:null},f:{value:null},eB:{value:1},peso:{value:1},liso:{value:false},corte:{value:-1}},vertexShader:'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}',
+    fragmentShader:`uniform sampler2D b,b2,f;uniform float eB,corte,peso;uniform bool liso;varying vec2 u;void main(){vec4 c=u.x<corte?texture2D(b2,u*eB):texture2D(b,u*eB);c*=peso;vec4 t=c;c.rgb=c.a>.001?c.rgb/c.a:vec3(0.);
       gl_FragColor=vec4(texture2D(f,u).rgb,1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
-      vec4 fundo=gl_FragColor;gl_FragColor=vec4(c.rgb,1.);
-      #include <tonemapping_fragment>
+      vec4 fundo=gl_FragColor;gl_FragColor=vec4(c.rgb,1.);if(!liso){
       #include <colorspace_fragment>
+      }
       gl_FragColor=vec4(mix(fundo.rgb,gl_FragColor.rgb,clamp(t.a,0.,1.)),1.);}`})
-  const quad=new THREE.Mesh(new THREE.PlaneGeometry(2,2),mq);quad.frustumCulled=false;tq.add(quad)
-  let par=0,escMov=.75,escB=1,barcoVelho=true
+  const quadGeo=new THREE.PlaneGeometry(2,2),quad=new THREE.Mesh(quadGeo,mq);quad.frustumCulled=false;tq.add(quad)
+  let par=0,escMov=1,escB=1,barcoVelho=true
   const FUNDO=.62
-  function passaBarco(rt,w,h){rt.viewport.set(0,0,w,h);rt.scissor.set(0,0,w,h);rt.scissorTest=true;cam.layers.set(2);cam.layers.enable(1);r.setClearColor(0,0);r.setRenderTarget(rt);r.render(s,cam)}
+  function passaBarco(rt,w,h){rt.viewport.set(0,0,w,h);rt.scissor.set(0,0,w,h);rt.scissorTest=true;cam.layers.set(2);cam.layers.enable(1);r.setClearColor(0,0);uTom.value=r.toneMappingExposure;r.setRenderTarget(rt);r.render(s,cam);uTom.value=0}
   function passaFundo(rt,x0,x1){const w=rt.width,h=rt.height;rt.scissor.set(Math.round(x0*w),0,Math.round((x1-x0)*w)+1,h);rt.scissorTest=true;cam.layers.set(0);r.setRenderTarget(rt);r.render(s,cam)}
+  // Parado, o barco é desenhado mais vezes com desvios menores que um pixel e as imagens são somadas: contornos lisos sem pesar no movimento.
+  const NA=16,MOSTRA=8,halton=(i,b)=>{let f=1,v=0;while(i>0){f/=b;v+=f*(i%b);i=Math.floor(i/b)}return v}
+  const ts=new THREE.Scene(),ms=new THREE.ShaderMaterial({depthTest:false,depthWrite:false,transparent:true,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneFactor,blendSrcAlpha:THREE.OneFactor,blendDstAlpha:THREE.OneFactor,uniforms:{b:{value:null}},vertexShader:'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}',fragmentShader:'uniform sampler2D b;varying vec2 u;void main(){vec4 c=texture2D(b,u);vec3 k=clamp(c.rgb/max(c.a,1e-4),0.,1.);k=mix(1.055*pow(k,vec3(.41666))-.055,k*12.92,vec3(lessThanEqual(k,vec3(.0031308))));gl_FragColor=vec4(k*c.a,c.a);}'}),qs=new THREE.Mesh(quadGeo,ms);qs.frustumCulled=false;ts.add(qs)
+  const am=alvoF()
+  function amostra(ac,W,H,n){if(am.width!==W||am.height!==H)am.setSize(W,H);if(ac.width!==W||ac.height!==H)ac.setSize(W,H)
+    const e=cam.projectionMatrix.elements,x=e[8],y=e[9];e[8]+=(halton(n+1,2)-.5)*2.6/W;e[9]+=(halton(n+1,3)-.5)*2.6/H;passaBarco(am,W,H);e[8]=x;e[9]=y
+    r.setRenderTarget(ac);if(!n){r.setClearColor(0,0);r.clear()}ms.uniforms.b.value=am.texture;r.autoClear=false;r.render(ts,cq);r.autoClear=true}
+  function somar(j,W,H){j.a??=alvoF();if(j===palco&&E.antes){j.a2??=alvoF();E.antes.aplicarPadrao();amostra(j.a2,W,H,j.n);E.antes.aplicarAtual()}amostra(j.a,W,H,j.n);j.n++}
   function compor(j,W,H,mexendo){ // W,H em pixels reais
-    const caber=(rt,w,h)=>{if(rt.width!==w||rt.height!==h){rt.setSize(w,h);return true}},fw=Math.max(2,Math.round(W*(E.cenario==='estudio'?1:FUNDO))),fh=Math.max(2,Math.round(H*(E.cenario==='estudio'?1:FUNDO)))
-    if(caber(j.b,W,H))agua.refazer=true;caber(j.f,fw,fh);fundo.position.copy(cam.position)
-    const novo=agua.refazer||barcoVelho||j!==palco,e=mexendo?escMov:1,w=Math.round(W*e),h=Math.round(H*e)
-    if(j===palco&&E.antes){j.b2??=alvoB();caber(j.b2,W,H);E.antes.aplicarPadrao();passaBarco(j.b2,w,h);agua.refazer=true;passaFundo(j.f,0,E.corte);E.antes.aplicarAtual();passaBarco(j.b,w,h);agua.refazer=true;passaFundo(j.f,E.corte,1);escB=e}
+    const caber=(rt,w,h)=>{if(rt.width!==w||rt.height!==h){rt.setSize(w,h);return true}},R=Math.min(1,Math.sqrt(ORC/(W*H))),BW=Math.round(W*R),BH=Math.round(H*R),fe=E.cenario==='estudio'?1:FUNDO*R,fw=Math.max(2,Math.round(W*fe)),fh=Math.max(2,Math.round(H*fe))
+    if(caber(j.b,BW,BH)){agua.refazer=barcoVelho=true}caber(j.f,fw,fh);fundo.position.copy(cam.position)
+    const novo=barcoVelho||j!==palco,e=mexendo?Math.min(1,Math.sqrt(ORCM/(BW*BH)))*escMov:1,w=Math.round(BW*e),h=Math.round(BH*e)
+    if(j===palco&&E.antes){if(novo||mexendo){j.b2??=alvoB();caber(j.b2,BW,BH);E.antes.aplicarPadrao();passaBarco(j.b2,w,h);agua.refazer=true;passaFundo(j.f,0,E.corte);E.antes.aplicarAtual();passaBarco(j.b,w,h);agua.refazer=true;passaFundo(j.f,E.corte,1);escB=e}}
     else{if(novo||(j===palco&&!mexendo&&escB!==1)){passaBarco(j.b,w,h);if(j===palco)escB=e}if(mexendo&&(par^=1))agua.refazer=false;passaFundo(j.f,0,1)}
-    if(j===palco)barcoVelho=false;agua.refazer=false
-    mq.uniforms.b.value=j.b.texture;mq.uniforms.b2.value=(j.b2||j.b).texture;mq.uniforms.f.value=j.f.texture;mq.uniforms.eB.value=j===palco?escB:e;mq.uniforms.corte.value=j===palco&&E.antes?E.corte:-1;r.setRenderTarget(null);r.render(tq,cq)}
+    agua.refazer=false
+    if(novo||mexendo)j.n=0;else if(j===palco&&j.n<NA&&!anim)somar(j,W,H)
+    if(j===palco)barcoVelho=false;else if(j!==pequeno)while(j.n<NA)somar(j,W,H)
+    const liso=j.n>=MOSTRA
+    mq.uniforms.b.value=(liso?j.a:j.b).texture;mq.uniforms.b2.value=liso?(j.a2||j.a).texture:(j.b2||j.b).texture;mq.uniforms.liso.value=liso;mq.uniforms.peso.value=liso?1/j.n:1;mq.uniforms.f.value=j.f.texture;mq.uniforms.eB.value=liso?1:j===palco?escB:e;mq.uniforms.corte.value=j===palco&&E.antes?E.corte:-1;r.setRenderTarget(null);r.render(tq,cq)}
   const desenhar=(mexendo=false)=>compor(palco,canvas.width,canvas.height,mexendo)
-  E.desenhar=desenhar
+  E.desenhar=desenhar;E.liso=()=>palco.n
   // se o aparelho não acompanha enquanto a câmera se mexe, baixa a definição um degrau
   let ant=0,lentos=0,rapidos=0,tMini=0
-  function vigiar(t,mexendo){const d=t-ant;ant=t;if(!mexendo||d>250)return;if(d>24)lentos++;else rapidos++;if(lentos+rapidos>=45){if(lentos>18&&escMov>.45)escMov*=.8;lentos=rapidos=0}}
+  function vigiar(t,mexendo){const d=t-ant;ant=t;if(!mexendo||d>250)return;if(d>24)lentos++;else rapidos++;if(lentos+rapidos>=45){if(lentos>18&&escMov>.5)escMov*=.8;lentos=rapidos=0}}
   function quadro(t){requestAnimationFrame(quadro);if(document.hidden||!canvas.clientWidth)return
     if(anim){const k=Math.min(1,(t-anim.t0)/anim.d),e=ease(Math.max(0,k)),a=anim;sph.set(a.s0.radius+(a.s1.radius-a.s0.radius)*e,a.s0.phi+(a.s1.phi-a.s0.phi)*e,a.s0.theta+a.dt*e);ctl.target.lerpVectors(a.a0,a.a1,e);cam.position.setFromSpherical(sph).add(ctl.target);E.lente=a.l0+(a.l1-a.l0)*e;lente();if(k>=1)anim=null;agito=t;E.pedir()}
     ctl.update();const mar=E.cenario!=='estudio'&&!calmo.matches&&!E.antes,vivo=t-agito<180;if(E.vivo&&!vivo)E.pedir();E.vivo=vivo;vigiar(t,vivo||ctl.autoRotate)
     if(fila.length&&!vivo&&!anim&&!E.antes&&!ctl.autoRotate&&t-tMini>70){tMini=t;mini(fila.shift());E.sujo=Math.max(E.sujo,1)}
-    if(E.sujo<=0&&!(mar&&(vivo||t-ultimo>31)))return
+    const falta=!vivo&&!anim&&!ctl.autoRotate&&palco.n<NA
+    if(E.sujo<=0&&!(mar&&vivo)&&!((mar||falta)&&t-ultimo>31))return
     if(E.sujo>0)E.sujo--;ultimo=t;agua.material.uniforms.uT.value=t/1000*.9;desenhar(vivo||ctl.autoRotate);E.aoDesenhar?.()}
   E.medir=()=>{const w=canvas.parentElement.clientWidth,h=canvas.parentElement.clientHeight;if(!w||!h)return;aspecto=w/h;r.setPixelRatio(calcDpr(w,h));r.setSize(w,h,false);lente();E.pedir(1);desenhar()}
   new ResizeObserver(E.medir).observe(canvas.parentElement)
   // foto fora do ciclo: desenha noutro tamanho, copia e devolve o palco como estava
   E.foto=(w,h,id,saida)=>{const g0={c:cam.position.clone(),t:ctl.target.clone(),l:E.lente,a:aspecto,n:cam.near},an=E.antes,v=VISTAS.find(v=>v.id===id),q=v&&pose(v),W=canvas.parentElement.clientWidth,H=canvas.parentElement.clientHeight,est=canvas.style.cssText
-    const jf=jogo();E.antes=null;r.setPixelRatio(1);r.setSize(w,h,false);aspecto=w/h;agua.refazer=true;if(q){cam.position.copy(q.c);cam.lookAt(q.t);cam.near=v.dentro?.04:.25;E.lente=q.l}lente();compor(jf,w,h,false);jf.b.dispose();jf.f.dispose();const o=saida||document.createElement('canvas');o.width=w;o.height=h;o.getContext('2d').drawImage(canvas,0,0)
+    const jf=jogo();E.antes=null;r.setPixelRatio(1);r.setSize(w,h,false);aspecto=w/h;agua.refazer=true;if(q){cam.position.copy(q.c);cam.lookAt(q.t);cam.near=v.dentro?.04:.25;E.lente=q.l}lente();compor(jf,w,h,false);jf.b.dispose();jf.f.dispose();jf.a?.dispose();const o=saida||document.createElement('canvas');o.width=w;o.height=h;o.getContext('2d').drawImage(canvas,0,0)
     cam.near=g0.n;aspecto=g0.a;E.lente=g0.l;cam.position.copy(g0.c);ctl.target.copy(g0.t);cam.lookAt(g0.t);E.antes=an;r.setPixelRatio(DPR);r.setSize(W,H,false);lente();agua.refazer=barcoVelho=true;desenhar();return o}
   // miniatura: num canto do próprio palco, sem mudar o tamanho da tela; o quadro normal vem logo em seguida e cobre
   let fila=[];E.miniaturas=l=>{fila=l.slice()}
@@ -129,7 +141,7 @@ export async function criarCena(canvas,progresso){
     cam.position.copy(q.c);cam.lookAt(q.t);cam.near=v.dentro?.04:.25;E.lente=q.l;aspecto=PW/PH;lente();fundo.position.copy(cam.position);agua.refazer=true
     r.setViewport(0,0,PW/DPR,PH/DPR);r.setScissor(0,0,PW/DPR,PH/DPR);r.setScissorTest(true);compor(pequeno,PW,PH,false);r.setScissorTest(false);r.setViewport(0,0,canvas.parentElement.clientWidth,canvas.parentElement.clientHeight)
     if(o.width!==PW){o.width=PW;o.height=PH}o.getContext('2d').drawImage(canvas,0,canvas.height-PH,PW,PH,0,0,PW,PH)
-    cam.position.copy(g0.c);cam.quaternion.copy(g0.q);cam.near=g0.n;aspecto=g0.a;E.lente=g0.l;lente();agua.refazer=barcoVelho=true}
+    cam.position.copy(g0.c);cam.quaternion.copy(g0.q);cam.near=g0.n;aspecto=g0.a;E.lente=g0.l;lente();agua.refazer=true}
   E.clima(E.cenario,E.hora);por(pose(VISTAS[0]));
   // compila os materiais em paralelo antes do primeiro quadro, sem travar a página
   progresso?.(1.1);const tp0=performance.now();cam.layers.enableAll();r.setRenderTarget(palco.b);await Promise.race([r.compileAsync(s,cam),new Promise(f=>setTimeout(f,8000))]);r.setRenderTarget(null);E.tCompila=performance.now()-tp0;E.tAntes=tp0
