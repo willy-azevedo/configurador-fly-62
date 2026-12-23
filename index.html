@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Configurador Fly 62</title>
+<meta name="robots" content="noindex,nofollow">
+<meta name="description" content="Configurador 3D da Fly 62. Estudo visual independente, sem vínculo com o estaleiro.">
+<meta name="theme-color" content="#ffffff">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M2 19h28l-5 7H7zM9 17l4-7h7l5 7z' fill='%23010205'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/src/estilo.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="i-marca" viewBox="0 0 24 24"><path d="M6 3.5h12v17l-6-4.6-6 4.6z"/></symbol>
+<symbol id="i-abrir" viewBox="0 0 24 24"><path d="M3.5 7V4.500h6l2 2.500h9v12.500h-17z"/></symbol>
+<symbol id="i-volta" viewBox="0 0 24 24"><path d="M4.500 4v5h5M5 9a8 8 0 1 1-1 4"/></symbol>
+<symbol id="i-seta" viewBox="0 0 24 24"><path d="m5 9.500 7 6 7-6"/></symbol>
+<symbol id="i-dir" viewBox="0 0 24 24"><path d="m9.500 5 6 7-6 7"/></symbol>
+<symbol id="i-lupa" viewBox="0 0 24 24"><circle cx="14" cy="10" r="6.500"/><path d="M9.400 14.600 3.500 20.500"/></symbol>
+<symbol id="i-comp" viewBox="0 0 24 24"><path d="M3 12h18M7 8l-4 4 4 4M17 8l4 4-4 4"/></symbol>
+<symbol id="i-360" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2.500"/><path d="M12 7V2.500M12 21.500V17M7 12H2.500M21.500 12H17M10 4.500l2-2 2 2M10 19.500l2 2 2-2M4.500 10l-2 2 2 2M19.500 10l2 2-2 2"/></symbol>
+<symbol id="i-baixar" viewBox="0 0 24 24"><path d="M8 8H4v12h16V8h-4M12 3v12M8.500 11.500 12 15l3.500-3.500"/></symbol>
+<symbol id="i-cheia" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-6.500 6.500M10 20H4v-6M4 20l6.500-6.500"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="m5 5 14 14M19 5 5 19"/></symbol>
+<symbol id="i-ok" viewBox="0 0 24 24"><path d="m4.500 12.500 5 5 10-11"/></symbol>
+</defs></svg>
+<header class="topo"><span class="nome">FLY 62</span></header>
+<div class="barra">
+  <div class="acoes">
+    <button class="link" id="zerar"><svg><use href="#i-volta"/></svg><span>Começar de novo</span></button>
+    <button class="link" id="salvar"><svg><use href="#i-marca"/></svg><span>Salvar configuração</span></button>
+    <button class="link" id="abrir"><svg><use href="#i-abrir"/></svg><span>Abrir configuração</span></button>
+  </div>
+  <div class="fecho">
+    <p class="conta"><b id="conta">De série</b><small id="contasub">Nenhuma alteração</small></p>
+    <button class="bt claro" id="resumo">Resumo</button><button class="bt escuro" id="compartilhar">Compartilhar</button>
+  </div>
+</div>
+<main>
+  <section class="palco-col" aria-label="Visualização">
+    <div class="palco" id="palco">
+      <canvas id="tela" tabindex="0" aria-label="Modelo 3D da Fly 62. Arraste para girar."></canvas>
+      <div class="carga" id="carga"><span>Preparando o barco</span><i><b></b></i></div>
+      <div class="corte" id="corte" hidden><span>De série</span><span>Sua configuração</span><button role="slider" aria-label="Divisão entre antes e depois" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50"><svg><use href="#i-comp"/></svg></button></div>
+      <div class="ferr" id="ferr">
+        <div class="ajuste" id="ajuste" hidden>
+          <div><h3>Cenário</h3><div class="cenas" role="group" aria-label="Cenário" id="cenas"></div></div>
+          <div id="blocohora"><h3>Hora do dia</h3><div class="seg" role="group" aria-label="Hora do dia" id="horas"></div></div>
+        </div>
+        <div class="linha">
+          <button id="b-cena" aria-expanded="false" aria-controls="ajuste"><svg class="vira"><use href="#i-seta"/></svg><span>Ajustar cena</span></button>
+          <button id="b-antes" aria-pressed="false" aria-label="Antes e depois"><svg><use href="#i-comp"/></svg><span>Antes e depois</span></button>
+          <button id="b-girar" aria-pressed="false" aria-label="Girar 360 graus"><svg><use href="#i-360"/></svg><span>Girar 360°</span></button>
+          <em></em>
+          <button id="b-foto" aria-label="Baixar imagem"><svg><use href="#i-baixar"/></svg></button>
+          <button id="b-cheia" aria-label="Tela cheia"><svg><use href="#i-cheia"/></svg></button>
+        </div>
+      </div>
+    </div>
+    <div class="tiras"><div class="mini" id="mini" role="group" aria-label="Ângulos"></div><button class="mais" id="mais" aria-label="Mais ângulos"><svg><use href="#i-dir"/></svg></button></div>
+  </section>
+  <aside class="painel">
+    <h1>Fly 62</h1>
+    <button class="sub" id="ficha">Dados técnicos</button>
+    <label class="busca"><svg><use href="#i-lupa"/></svg><input id="busca" type="search" placeholder="Buscar cor, material ou equipamento" autocomplete="off"></label>
+    <div id="secoes"></div>
+    <p class="nada" id="nada" hidden>Nada encontrado. Tente “azul”, “teca” ou “couro”.</p>
+    <p class="nota">Estudo visual independente, sem vínculo com o estaleiro. Os nomes de cores e acabamentos são ilustrativos. Dados técnicos e motorização vêm do site oficial da Azimut.</p>
+  </aside>
+</main>
+<dialog id="folha"><div class="dentro"></div></dialog>
+<div class="aviso" id="aviso" role="status" aria-live="polite"></div>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>
